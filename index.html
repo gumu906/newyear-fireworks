@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#050812" />
+    <meta
+      name="description"
+      content="第一人称海边跨年烟花相册：3D 粒子字、可编排照片墙、手势烟花、音乐节拍与零点倒计时。"
+    />
+    <title>烟花跨年 · 把这一年放成满天星</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23081020'/%3E%3Cpath d='M32 12l4.8 15.2L52 32l-15.2 4.8L32 52l-4.8-15.2L12 32l15.2-4.8z' fill='%23ffd58a'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="edit-checker" aria-hidden="true"></div>
+      <canvas id="scene-canvas" aria-label="跨年烟花夜空"></canvas>
+      <div class="stage-shade" aria-hidden="true"></div>
+      <div id="stage-layers"></div>
+
+      <div id="countdown-layer" class="countdown-layer" aria-hidden="true">
+        <div class="countdown-ring" id="countdown-ring">
+          <span class="countdown-kicker">距离 <b id="countdown-year">2027</b> 还有</span>
+          <strong class="countdown-number" id="countdown-number">10</strong>
+          <span class="countdown-suffix" id="countdown-suffix">秒</span>
+        </div>
+      </div>
+
+      <div id="newyear-banner" class="newyear-banner" aria-hidden="true">
+        <span class="banner-rule"></span>
+        <div>
+          <small>HAPPY NEW YEAR</small>
+          <h2><span id="banner-year">2027</span> 新年快乐</h2>
+          <p>愿新岁如星，长明不熄</p>
+        </div>
+        <span class="banner-rule"></span>
+      </div>
+
+      <div id="standby-layer" class="standby-layer" aria-hidden="true">
+        <div class="standby-card glass-strong">
+          <span class="eyebrow">跨年仪式 · 已预约</span>
+          <h2>距离 <em id="standby-year">2027</em> 还有</h2>
+          <div class="standby-clock" aria-hidden="true">
+            <div><strong id="standby-days">00</strong><span>天</span></div>
+            <i>:</i>
+            <div><strong id="standby-hours">00</strong><span>时</span></div>
+            <i>:</i>
+            <div><strong id="standby-mins">00</strong><span>分</span></div>
+            <i>:</i>
+            <div><strong id="standby-secs">00</strong><span>秒</span></div>
+          </div>
+          <p id="standby-note" class="standby-note">仪式将在开场前自动进入倒计时。</p>
+          <button type="button" class="btn btn-ghost btn-sm" data-cancel-plan>取消预约</button>
+        </div>
+      </div>
+
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">✦</span>
+          <div class="brand-text">
+            <strong>烟花跨年</strong>
+            <span id="brand-year">2027 NEW YEAR</span>
+          </div>
+        </div>
+        <div class="top-actions">
+          <div class="phase-pill" id="phase-pill" aria-live="off">
+            <i></i>
+            <span id="phase-text">自由漫游</span>
+          </div>
+          <button class="btn btn-ghost btn-sm top-flight" id="btn-fly" type="button" data-flight-toggle aria-pressed="false" title="自由飞行 (F)">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3L3 10.5l7 2.5 2.5 7L21 3z"/><path d="M10 13l4.5-4.5"/></svg>
+            <span>自由飞行</span>
+          </button>
+          <button class="btn btn-ghost btn-sm top-layout" id="btn-layout" type="button" title="照片排版编辑器">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></svg>
+            <span>排版</span>
+          </button>
+          <button class="icon-btn" id="btn-fullscreen" type="button" title="进入全屏" aria-label="进入全屏">
+            <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <aside id="hero" class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow" id="hero-eyebrow">A NIGHT TO REMEMBER · WISH UPON THE SKY</span>
+          <div class="hero-years" id="hero-years" aria-hidden="true">2026 → 2027</div>
+          <h1>把这一年，<br /><em>放成满天星。</em></h1>
+          <p id="hero-desc">
+            从 2026 的最后一晚，到 2027 的第一束光。在海风与烟花之间，把这一年的温柔装进照片里。每一个光点，都是想对你说的话。
+          </p>
+          <div class="hero-actions">
+            <button id="btn-start" class="btn btn-primary btn-lg" type="button">
+              <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.4L19 10l-5.1 1.6L12 17l-1.9-5.4L5 10l5.1-1.6z"/><path d="M19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7z"/></svg>
+              <span id="btn-start-label">开始跨年仪式</span>
+            </button>
+            <button id="btn-open-photos" class="btn btn-ghost btn-lg" type="button">
+              <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5.2-5.2L7 20"/></svg>
+              导入照片
+            </button>
+            <button id="btn-fly-hero" class="btn btn-ghost btn-lg btn-flight-hero" type="button" data-flight-toggle aria-pressed="false">
+              <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3L3 10.5l7 2.5 2.5 7L21 3z"/><path d="M10 13l4.5-4.5"/></svg>
+              自由飞行
+            </button>
+          </div>
+          <div class="hero-hints">
+            <span><b>✦</b> 点击夜空放烟花</span>
+            <span><b>◌</b> 拖动环视海湾</span>
+            <span><b>F</b> 进入自由飞行</span>
+          </div>
+        </div>
+        <div class="hero-orb" aria-hidden="true">
+          <span class="orb-ring orb-ring-a"></span>
+          <span class="orb-ring orb-ring-b"></span>
+          <span class="orb-ring orb-ring-c"></span>
+          <span class="orb-core" id="hero-orb-year">2027</span>
+          <span class="orb-tag">WISH UPON THE SKY</span>
+        </div>
+      </aside>
+
+      <div id="flight-hud" class="flight-hud" aria-hidden="true">
+        <div class="hud-vignette" aria-hidden="true"></div>
+        <div class="hud-reticle" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+        <div class="hud-panel hud-left">
+          <span class="hud-kicker">NIGHT BAY · FREE FLIGHT</span>
+          <strong>夜航海湾</strong>
+          <div class="hud-row"><span>空速</span><b id="hud-speed">000</b><em>km/h</em></div>
+          <div class="hud-row"><span>高度</span><b id="hud-alt">019</b><em>m</em></div>
+          <div class="hud-bar"><i id="hud-throttle"></i></div>
+        </div>
+        <div class="hud-panel hud-right">
+          <span class="hud-kicker">HEADING</span>
+          <strong id="hud-heading">000</strong>
+          <div class="hud-row"><span>坐标</span><b id="hud-pos" class="hud-pos">0 / 42</b></div>
+          <span class="hud-state" id="hud-state">拖拽画面转向 · 点击进入锁定</span>
+        </div>
+        <div class="hud-help">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 飞行</span>
+          <span><kbd>Space</kbd>/<kbd>E</kbd> 升</span>
+          <span><kbd>Q</kbd>/<kbd>C</kbd> 降</span>
+          <span><kbd>Shift</kbd> 加速</span>
+          <span><kbd>Ctrl</kbd> 慢速</span>
+          <span><b>点击</b> 放烟花</span>
+          <span><kbd>Esc</kbd> 返航</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm hud-exit" data-exit-flight>返航观景台</button>
+        <div class="hud-compass" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b>N</b></div>
+      </div>
+
+      <div id="photo-empty-hint" class="photo-empty-hint">
+        <span class="hint-spark">✦</span>
+        <strong>照片长廊正等着第一张回忆</strong>
+        <p>点击右下角「照片」导入，然后再进入排版编辑器，把回忆摆成喜欢的样子。</p>
+      </div>
+
+      <nav class="dock" id="dock" aria-label="快捷工具">
+        <button class="dock-btn" data-panel="photos" type="button" aria-pressed="false">
+          <svg class="icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5.2-5.2L7 20"/></svg>
+          <span>照片</span>
+          <em id="dock-photo-count">0</em>
+        </button>
+        <button class="dock-btn" data-panel="music" type="button" aria-pressed="false">
+          <svg class="icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+          <span>音乐</span>
+        </button>
+        <button class="dock-btn" data-panel="gesture" type="button" aria-pressed="false">
+          <svg class="icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11m0-6.5v-1a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15c0 4-2.7 6.5-6.5 6.5h-1.6c-2.4 0-4.1-1.1-5.4-3.1L4 14.6a1.6 1.6 0 0 1 2.6-1.8L8 14.2"/></svg>
+          <span>手势</span>
+        </button>
+        <button class="dock-btn" data-panel="settings" type="button" aria-pressed="false">
+          <svg class="icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1A2 2 0 1 1 4 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9L4 7a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1A2 2 0 1 1 21 7l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.4 1z"/></svg>
+          <span>设置</span>
+        </button>
+      </nav>
+
+      <aside id="panel" class="panel" aria-hidden="true">
+        <div class="panel-head">
+          <div class="panel-title-wrap">
+            <span class="panel-eyebrow">CONTROL ROOM</span>
+            <h2 id="panel-title">面板</h2>
+          </div>
+          <button id="panel-close" class="icon-btn panel-close" type="button" aria-label="关闭面板">
+            <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <div id="panel-body" class="panel-body"></div>
+      </aside>
+
+      <div id="gesture-preview-layer" class="gesture-preview-layer" aria-hidden="true"></div>
+      <div id="editor-layer" class="editor-layer hidden" aria-hidden="true"></div>
+      <div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
+
+      <div id="boot-screen" class="boot-screen">
+        <div class="boot-inner">
+          <div class="boot-mark">✦</div>
+          <strong>烟花跨年</strong>
+          <span data-boot-msg>正在点亮海湾的夜空…</span>
+          <div class="boot-bar"><i></i></div>
+        </div>
+      </div>
+    </div>
+    <noscript>本页面需要启用 JavaScript 才能运行跨年烟花仪式。</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

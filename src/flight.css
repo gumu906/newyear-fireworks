@@ -1,0 +1,294 @@
+/* Free-flight cockpit (free mode) — warm instrument glass over the night bay. */
+.flight-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+  font-family: "Inter", "Noto Sans SC", system-ui, sans-serif;
+  --hud-ink: #ffe3b0;
+  --hud-cyan: #9adcf5;
+  --hud-panel: rgba(6, 13, 27, 0.56);
+  --hud-line: rgba(255, 220, 160, 0.2);
+  color: var(--hud-ink);
+}
+body.is-flight .flight-hud,
+#app.is-flight .flight-hud {
+  opacity: 1;
+  visibility: visible;
+}
+body.is-flight #hero,
+#app.is-flight #hero {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transform: translate3d(-24px, 0, 0) !important;
+}
+body.is-flight .dock,
+#app.is-flight .dock {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body.is-flight .stage-shade,
+#app.is-flight .stage-shade {
+  opacity: 0.28;
+}
+body.is-flight #scene-canvas { cursor: crosshair; }
+body.is-flight.is-pointer-locked #scene-canvas,
+#app.is-flight.is-pointer-locked #scene-canvas { cursor: none; }
+body.is-flight .top-flight,
+#app.is-flight .top-flight {
+  color: #fff1d4;
+  border-color: rgba(255, 213, 138, 0.48);
+  background: rgba(255, 211, 135, 0.13);
+}
+body.is-flight #btn-layout { opacity: 0.38; }
+
+.hud-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 72% 68% at 50% 48%, transparent 56%, rgba(2, 6, 15, 0.34) 100%),
+    linear-gradient(180deg, rgba(2, 6, 15, 0.22), transparent 22%, transparent 76%, rgba(2, 6, 15, 0.42));
+}
+
+.hud-panel {
+  position: absolute;
+  top: 50%;
+  width: 214px;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--hud-line);
+  border-radius: 14px;
+  background: var(--hud-panel);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  transform: translateY(-50%);
+}
+.hud-left {
+  left: 28px;
+  border-left: 2px solid rgba(255, 210, 135, 0.65);
+}
+.hud-right {
+  right: 28px;
+  text-align: right;
+  border-right: 2px solid rgba(154, 220, 245, 0.58);
+}
+.hud-kicker {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  color: rgba(255, 223, 169, 0.62);
+  font-weight: 600;
+}
+.hud-panel > strong {
+  display: block;
+  margin-top: 5px;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: #fff3da;
+  font-variant-numeric: tabular-nums;
+}
+.hud-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 11px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 231, 192, 0.62);
+}
+.hud-row b {
+  margin-left: auto;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #fff1d3;
+  font-variant-numeric: tabular-nums;
+}
+.hud-row em {
+  font-style: normal;
+  font-size: 9px;
+  color: rgba(255, 226, 175, 0.58);
+}
+.hud-right .hud-row b { margin-left: 0; margin-right: auto; }
+.hud-right .hud-row { justify-content: flex-end; }
+.hud-right .hud-row b.hud-pos { font-size: 12px; margin-left: auto; letter-spacing: 0.04em; }
+.hud-bar {
+  height: 3px;
+  margin-top: 12px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+.hud-bar i {
+  display: block;
+  width: 46%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(255, 210, 133, 0.5), #ffe2ad);
+  transition: width 0.18s ease;
+}
+.flight-hud.is-boost .hud-bar i { width: 100%; background: linear-gradient(90deg, #ffbd66, #fff3ce); }
+.flight-hud.is-boost .hud-left { border-left-color: #ffd282; box-shadow: 0 0 28px rgba(255, 187, 94, 0.18), 0 18px 44px rgba(0,0,0,.28); }
+.hud-state {
+  display: block;
+  margin-top: 10px;
+  font-size: 10px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: rgba(154, 220, 245, 0.7);
+}
+.flight-hud.is-locked .hud-state { color: #b9e8fa; }
+
+.hud-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  opacity: 0.82;
+}
+.hud-reticle i {
+  position: absolute;
+  width: 1px;
+  height: 10px;
+  left: 31.5px;
+  top: -7px;
+  background: rgba(255, 228, 180, 0.7);
+}
+.hud-reticle i:nth-child(2) { transform: rotate(90deg); top: 30px; left: 60px; }
+.hud-reticle i:nth-child(3) { transform: rotate(180deg); top: 60px; left: 31.5px; }
+.hud-reticle i:nth-child(4) { transform: rotate(270deg); top: 30px; left: -7px; }
+.hud-reticle::before,
+.hud-reticle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.hud-reticle::before {
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 224, 172, 0.3);
+}
+.hud-reticle::after {
+  width: 2px;
+  height: 2px;
+  background: #fff4dc;
+  box-shadow: 0 0 8px 1px rgba(255, 222, 160, 0.6);
+}
+.hud-reticle b {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 82px;
+  height: 82px;
+  margin: -41px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 224, 170, 0.16);
+  animation: hud-spin 26s linear infinite;
+}
+body.is-flight.is-pointer-locked .hud-reticle { opacity: 1; }
+body.is-flight.is-pointer-locked .hud-reticle i { background: rgba(255, 238, 205, 0.92); }
+
+.hud-help {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px 15px;
+  max-width: min(760px, 68vw);
+  padding: 10px 18px;
+  border: 1px solid rgba(255, 220, 160, 0.14);
+  border-radius: 999px;
+  background: rgba(5, 11, 23, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 233, 199, 0.78);
+}
+.hud-help span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.hud-help b { color: #ffd991; font-weight: 600; }
+.hud-help kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid rgba(255, 220, 160, 0.24);
+  border-bottom-color: rgba(255, 220, 160, 0.4);
+  border-radius: 5px;
+  background: rgba(255, 226, 174, 0.08);
+  color: #ffe7bc;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 9.5px;
+}
+.hud-exit {
+  position: absolute;
+  top: 86px;
+  right: 28px;
+  pointer-events: auto;
+  color: #ffe6bd;
+  border: 1px solid rgba(255, 218, 158, 0.26);
+  background: rgba(8, 15, 28, 0.6);
+  backdrop-filter: blur(10px);
+}
+.hud-exit:hover { background: rgba(255, 211, 138, 0.15); }
+.hud-compass {
+  position: absolute;
+  top: 94px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: rgba(255, 228, 180, 0.6);
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+.hud-compass i { width: 1px; height: 6px; background: rgba(255, 222, 168, 0.32); }
+.hud-compass b { color: #ffe7b8; font-weight: 500; }
+
+.btn-flight-hero {
+  border-color: rgba(154, 220, 245, 0.32);
+  color: #d7effa;
+}
+.btn-flight-hero:hover { border-color: rgba(154, 220, 245, 0.58); background: rgba(130, 205, 235, 0.1); }
+
+@keyframes hud-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 980px) {
+  .hud-panel { width: 168px; padding: 14px; top: 44%; }
+  .hud-left { left: 14px; }
+  .hud-right { right: 14px; }
+  .hud-help { max-width: 92vw; border-radius: 18px; bottom: 18px; padding: 9px 12px; font-size: 9.5px; gap: 5px 10px; }
+  .hud-exit { right: 14px; top: 76px; }
+  .hud-compass { display: none; }
+}
+@media (max-width: 620px) {
+  .hud-panel { width: 138px; padding: 10px 12px; }
+  .hud-panel > strong { font-size: 17px; }
+  .hud-kicker { font-size: 8px; }
+  .hud-row b { font-size: 14px; }
+  .hud-state { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-reticle b { animation: none; }
+  .flight-hud { transition: none; }
+}
