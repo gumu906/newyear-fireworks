@@ -30,7 +30,10 @@ import { LyricsView } from '../lyrics/LyricsView';
 import { PhotoManager } from '../media/PhotoManager';
 import { PhotoStage } from '../media/PhotoStage';
 import type { PhotoLayout } from '../media/PhotoStage';
+import { normalizePhotoLook, photoLookPreset } from '../media/photoLook';
+import type { PhotoLookPreset, PhotoLookState } from '../media/photoLook';
 import { FireworkDirector } from '../pyro/FireworkDirector';
+import { FINALE_CLIMAX_SHOTS } from '../pyro/FinaleClimax';
 import { derivePyroBudget } from '../pyro/pyroConfig';
 import { PerformanceGovernor } from '../render/PerformanceGovernor';
 import { StageRenderer } from '../render/StageRenderer';
@@ -208,6 +211,8 @@ export class ShowApp {
   private photoUserOpacity = 1;
   private photoTimer = 0;
   private lyricLineCount = 0;
+  private photoBlend = 0.8;
+  private photoWarmth = 0.65;
 
   // Layout editor state.
   private editorActive = false;
@@ -301,7 +306,15 @@ export class ShowApp {
     this.fireworks.setBudget(derivePyroBudget(profile));
     this.fireworks.onBurst = (light) => {
       const pulse = clamp(0.07 + light.intensity * 0.26, 0.05, 0.52);
-      this.autoFlash = Math.min(1.5, Math.max(this.autoFlash, pulse * 0.72) + pulse * 0.16);
+      // During the midnight choreography dozens of shells bloom in quick
+      // succession; keep their combined fill light shimmering instead of
+      // clipping the whole scene to white. The zero-second flash is set
+      // explicitly by the new-year cue.
+      const inFinale = this.timeline.mode === 'finale';
+      const ceiling = inFinale ? 0.74 : 1.5;
+      const sustained = inFinale ? pulse * 0.46 : pulse * 0.72;
+      const additive = inFinale ? pulse * 0.1 : pulse * 0.16;
+      this.autoFlash = Math.min(ceiling, Math.max(this.autoFlash, sustained) + additive);
       this.flashColor.setRGB(
         Math.min(1, 0.55 + light.r * 0.5),
         Math.min(1, 0.55 + light.g * 0.5),
@@ -321,7 +334,10 @@ export class ShowApp {
     this.stage.setOverlay(this.photoStage.overlayScene, this.photoStage.overlayCamera);
     this.photoStage.setTransitionPreference(this.settings.transition);
     this.photoStage.setOpacity(0);
-    this.photoStage.setUserOpacity(1);
+    this.photoUserOpacity = this.settings.photoOpacity;
+    this.photoBlend = this.settings.photoBlend;
+    this.photoWarmth = this.settings.photoWarmth;
+    this.syncPhotoLook();
 
     this.lyricsView = new LyricsView(q('#stage-layers'));
 
@@ -343,7 +359,7 @@ export class ShowApp {
     editorLaunch.innerHTML = `
       <div>
         <strong>${icon('sliders', 15)} 把回忆摆成喜欢的样子</strong>
-        <small>逐张调整缩放、位置、角度与整体透明度，支持高对比编辑底预览。</small>
+        <small>逐张调整缩放、位置、角度，再调整夜景融合、暖光与透明度，支持高对比编辑底预览。</small>
       </div>
       <button type="button" class="btn btn-primary btn-sm" data-open-editor>${icon('sliders', 14)} 进入排版编辑器</button>
     `;
@@ -385,20 +401,26 @@ export class ShowApp {
       onResetPhoto: (id) => {
         if (!this.editorActive) return;
         const layout = this.photoStage.resetLayout(id);
-        this.editor.sync(layout, this.photoUserOpacity, this.editorYawDeg);
+        this.editor.sync(layout, this.getPhotoLook(), this.editorYawDeg);
       },
       onResetAll: () => {
         if (!this.editorActive) return;
-        this.photoUserOpacity = 1;
-        this.photoStage.setUserOpacity(1);
+        const look = photoLookPreset('integrated');
+        this.photoUserOpacity = look.opacity;
+        this.photoBlend = look.blend;
+        this.photoWarmth = look.warmth;
+        this.syncPhotoLook();
+        this.savePhotoLook();
         this.photoStage.resetAllLayouts();
         const layout = this.photoStage.getLayout(this.editorPhotoId);
-        this.editor.sync(layout, 1, this.editorYawDeg);
-        toast('已恢复全部照片的默认排版', 'info', 2200);
+        this.editor.sync(layout, this.getPhotoLook(), this.editorYawDeg);
+        toast('已恢复全部照片的默认排版与光效', 'info', 2300);
       },
-      onOpacityChange: (value) => {
-        this.photoUserOpacity = clamp(value, 0.15, 1);
-        this.photoStage.setUserOpacity(this.photoUserOpacity);
+      onLookChange: (patch) => {
+        this.applyPhotoLook(patch);
+      },
+      onLookPreset: (preset) => {
+        this.handlePhotoLookPreset(preset);
       },
       onYawChange: (degrees) => {
         this.editorYawDeg = clamp(degrees, -45, 45);
@@ -687,8 +709,7 @@ export class ShowApp {
     this.beatFireCooldown = 0;
     this.photoTimer = 0;
     this.photoLayerOpacity = 0;
-    this.photoUserOpacity = 1;
-    this.photoStage.setUserOpacity(1);
+    this.syncPhotoLook();
     this.photoStage.setOpacity(0);
     this.showPhotoByIndex(0, false);
 
@@ -766,25 +787,29 @@ export class ShowApp {
         case 'bell': {
           const idx = ev.bellIndex ?? 0;
           void this.music.playBell();
-          this.fireworks.implodeAtNdc(0, 0.3, 1.12 + idx * 0.03);
+          // The five chimes are compact ripples building towards midnight.
+          // Keep them smaller and airier than the zero-second wall, otherwise
+          // fifteen bell blooms are still hanging over the sky when the
+          // midnight cue opens and the two volleys wash each other out.
+          this.fireworks.implodeAtNdc(0, 0.3, 0.76 + idx * 0.025, 0.56);
           this.fireworks.burstAtNdc(
             idx % 2 === 0 ? -0.11 : 0.11,
             0.33,
             idx % 2 === 0 ? 'ring' : 'double',
-            0.55,
+            0.5 + idx * 0.012,
             idx % 2 === 0 ? PALETTE_INDEX.gold : PALETTE_INDEX.snow,
+            0.46,
           );
           this.autoFlash = Math.max(this.autoFlash, 0.8);
           this.pulseCountdownRing();
           break;
         }
         case 'new-year': {
-          this.fireworks.implodeAtNdc(0, 0.3, 1.5);
-          this.fireworks.salvo(18, 1.5, { x: 0, y: 0.36 });
-          this.fireworks.burstAtNdc(-0.58, 0.46, 'willow', 1.3, PALETTE_INDEX.gold);
-          this.fireworks.burstAtNdc(0.58, 0.46, 'willow', 1.3, PALETTE_INDEX.gold);
-          this.fireworks.burstAtNdc(-0.34, 0.58, 'ring', 1.08, PALETTE_INDEX.aqua);
-          this.fireworks.burstAtNdc(0.34, 0.58, 'double', 1.08, PALETTE_INDEX.rose);
+          // updateFireworks deliberately leaves emission open during the finale
+          // (auto-firing is off), so both these instant blooms and every later
+          // queued shell are allowed to fire.
+          this.fireworks.emission = this.settings.density;
+          this.fireworks.playClimax(FINALE_CLIMAX_SHOTS);
           this.autoFlash = 1.8;
           this.music.setFadeTarget(1, 1.4);
           this.showNewYearBanner();
@@ -794,7 +819,9 @@ export class ShowApp {
           break;
         case 'finale-scatter':
           this.hideNewYearBanner();
-          this.fireworks.salvo(5, 0.9, { x: 0, y: 0.3 });
+          // No new lift-offs here: the last willows and embers fade through
+          // this window while the particle year dissolves, handing over to
+          // the free night without another sudden volley.
           break;
         case 'show-end':
           this.finishShowState();
@@ -1093,7 +1120,9 @@ export class ShowApp {
     if (this.editorActive) {
       this.fireworks.emission = 0;
     } else if (snap.mode === 'finale') {
-      this.fireworks.emission = 0;
+      // Auto-firing stays off (the branch below is skipped), but the authored
+      // bell + midnight cue sheets must be allowed to launch and detonate.
+      this.fireworks.emission = s.density;
     } else {
       const boost = beatSync ? (beat.strong ? 0.38 : beat.weak ? 0.16 : 0) : 0;
       this.fireworks.emission = s.density * (1 + boost);
@@ -1147,6 +1176,57 @@ export class ShowApp {
 
   // ───────────────────────────── Photo playback ─────────────────────────────
 
+  private getPhotoLook(): PhotoLookState {
+    return {
+      opacity: this.photoUserOpacity,
+      blend: this.photoBlend,
+      warmth: this.photoWarmth,
+    };
+  }
+
+  private syncPhotoLook(): void {
+    const look = this.getPhotoLook();
+    this.photoStage.setUserOpacity(look.opacity);
+    this.photoStage.setBlend(look.blend);
+    this.photoStage.setWarmth(look.warmth);
+  }
+
+  private savePhotoLook(): void {
+    const look = this.getPhotoLook();
+    this.settings.photoOpacity = look.opacity;
+    this.settings.photoBlend = look.blend;
+    this.settings.photoWarmth = look.warmth;
+    saveSettings(this.settings);
+  }
+
+  private applyPhotoLook(patch: Partial<PhotoLookState>): void {
+    if (!this.editorActive) return;
+    const next = normalizePhotoLook({ ...this.getPhotoLook(), ...patch });
+    this.photoUserOpacity = next.opacity;
+    this.photoBlend = next.blend;
+    this.photoWarmth = next.warmth;
+    this.syncPhotoLook();
+    this.savePhotoLook();
+    this.editor.sync(
+      this.photoStage.getLayout(this.editorPhotoId),
+      this.getPhotoLook(),
+      this.editorYawDeg,
+    );
+  }
+
+  private handlePhotoLookPreset(preset: PhotoLookPreset): void {
+    if (!this.editorActive) return;
+    const presetLook = photoLookPreset(preset);
+    this.applyPhotoLook({ blend: presetLook.blend, warmth: presetLook.warmth });
+    toast(
+      preset === 'classic'
+        ? '已切换“经典画框”：保留清晰圆角边与原色'
+        : '已切换“夜景融合”：照片像被灯火轻轻化开',
+      'info',
+      2300,
+    );
+  }
+
   private updatePhotoPlayback(dt: number, snap: TimelineSnapshot, beat: BeatResult): void {
     const hasPhotos = this.photoManager.count > 0;
     let target = 0;
@@ -1173,7 +1253,7 @@ export class ShowApp {
 
     const beatGlint = this.settings.beatSync && this.music.beatDriving ? beat.intensity * 0.22 : 0;
     const photoFlash = clamp(this.autoFlash * 0.34 + beatGlint, 0, 1.2);
-    this.photoStage.update(dt, this.time, photoFlash);
+    this.photoStage.update(dt, this.time, photoFlash, this.flashColor);
 
     const lyricsAllowed =
       (snap.mode === 'free' || snap.mode === 'middle') && this.music.isPlaying && !this.editorActive;
@@ -1516,7 +1596,7 @@ export class ShowApp {
       offsetX: drag.startOffsetX + dx / drag.frameWidth,
       offsetY: drag.startOffsetY - dy / drag.frameHeight,
     });
-    this.editor.sync(next, this.photoUserOpacity, this.editorYawDeg);
+    this.editor.sync(next, this.getPhotoLook(), this.editorYawDeg);
   }
 
   private onEditorPointerUp(event: PointerEvent): void {
@@ -1553,14 +1633,14 @@ export class ShowApp {
     this.editorYawDeg = 0;
     this.editorYaw = 0;
     this.editorYawTarget = 0;
-    this.photoUserOpacity = 1;
     this.photoLayerOpacity = 1;
-    this.photoStage.setUserOpacity(1);
+    this.syncPhotoLook();
     this.photoStage.setOpacity(1);
     void this.photoStage.show(idx, false);
     this.world.setVisible(false);
     this.fireworks.setVisible(false);
     this.fireworks.emission = 0;
+    this.photoStage.setCheckerBackdrop(true);
     this.stage.setClarityMode(true);
     this.textParticles.setState({ opacity: 0 });
     this.lyricsView.update(0, false);
@@ -1568,7 +1648,7 @@ export class ShowApp {
       items,
       idx,
       this.photoStage.getLayout(this.editorPhotoId),
-      this.photoUserOpacity,
+      this.getPhotoLook(),
       this.editorYawDeg,
       this.editorBgMode,
     );
@@ -1583,6 +1663,7 @@ export class ShowApp {
     this.editor.close();
     this.world.setVisible(true);
     this.fireworks.setVisible(true);
+    this.photoStage.setCheckerBackdrop(false);
     this.stage.setClarityMode(false);
     this.editorBgMode = 'checker';
     this.autoFireTimer = Math.max(this.autoFireTimer, 0.4);
@@ -1608,7 +1689,7 @@ export class ShowApp {
       items,
       idx,
       this.photoStage.getLayout(id),
-      this.photoUserOpacity,
+      this.getPhotoLook(),
       this.editorYawDeg,
     );
   }
@@ -1618,6 +1699,7 @@ export class ShowApp {
     this.editorBgMode = mode;
     this.editor.setBackgroundMode(mode);
     this.world.setVisible(mode === 'scene');
+    this.photoStage.setCheckerBackdrop(mode === 'checker');
     this.stage.setClarityMode(mode === 'checker');
     if (mode === 'scene') this.world.update(this.time, 0, 0, 1, this.flashColor);
     this.syncBodyClasses();
@@ -1743,6 +1825,19 @@ export class ShowApp {
       this.musicPanel.syncVolume();
     }
     if ('transition' in patch) this.photoStage.setTransitionPreference(this.settings.transition);
+    if ('photoOpacity' in patch || 'photoBlend' in patch || 'photoWarmth' in patch) {
+      this.photoUserOpacity = this.settings.photoOpacity;
+      this.photoBlend = this.settings.photoBlend;
+      this.photoWarmth = this.settings.photoWarmth;
+      this.syncPhotoLook();
+      if (this.editorActive) {
+        this.editor.sync(
+          this.photoStage.getLayout(this.editorPhotoId),
+          this.getPhotoLook(),
+          this.editorYawDeg,
+        );
+      }
+    }
     if ('mirrorCamera' in patch) {
       this.gestureView.setMirror(this.settings.mirrorCamera);
       this.recognizer.setMirror(this.settings.mirrorCamera);
@@ -2013,6 +2108,11 @@ export class ShowApp {
       currentLayout: this.currentPhotoId ? this.photoStage.getLayout(this.currentPhotoId) : null,
       photoLayerOpacity: this.photoLayerOpacity,
       userOpacity: this.photoUserOpacity,
+      photoBlend: this.photoBlend,
+      photoWarmth: this.photoWarmth,
+      photoLook: this.getPhotoLook(),
+      stagePhotoBlend: this.photoStage.blend,
+      stagePhotoWarmth: this.photoStage.warmth,
       photoStageIndex: this.photoStage.currentIndex,
       renderDpr: this.renderDpr,
       baseDpr: this.baseDpr,
@@ -2031,6 +2131,9 @@ export class ShowApp {
       zoom: this.zoom,
       pointerNdc: [this.pointerNX, this.pointerNY],
       particles: this.fireworks.particleCount,
+      burstsFired: this.fireworks.burstsFired,
+      climaxShots: this.fireworks.climaxShots,
+      climaxPending: this.fireworks.pendingCount,
       textParticles: this.textParticles.getDiagnostics(),
       reflections: this.fireworks.reflectionCountNow,
       hasTrack: this.music.hasTrack,

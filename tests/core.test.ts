@@ -24,7 +24,7 @@ describe('NewYearTimeline', () => {
     expect(middle).toHaveLength(0);
     expect(tl.mode).toBe('finale');
 
-    const finale = runTimeline(tl, 14.2);
+    const finale = runTimeline(tl, 17.2);
     const types = finale.map((e) => e.type);
     expect(types.filter((t) => t === 'bell')).toHaveLength(TIMELINE.BELL_COUNT);
     expect(finale.filter((e) => e.type === 'bell').map((e) => e.bellIndex)).toEqual([0, 1, 2, 3, 4]);

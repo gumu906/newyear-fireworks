@@ -13,6 +13,7 @@ import {
 } from './FireworkCatalog';
 import { PyroEngine } from './PyroEngine';
 import type { PyroBudget } from './pyroConfig';
+import type { FinaleClimaxShot } from './FinaleClimax';
 
 type LegacyKind = 'sphere' | 'willow' | 'ring' | 'heart' | 'double' | 'twinkle';
 type FireworkKind = LegacyKind;
@@ -58,6 +59,7 @@ export class FireworkDirector {
   private pending: PendingLaunch[] = [];
   private clock = 0;
   private burstCounter = 0;
+  private climaxScheduledCount = 0;
 
   constructor(scene: { add: (object: PyroEngine['group']) => unknown }, camera: PerspectiveCamera) {
     this.camera = camera;
@@ -101,10 +103,20 @@ export class FireworkDirector {
     return this.engine.stats;
   }
 
+  get pendingCount(): number {
+    return this.pending.length;
+  }
+
+  /** Number of authored cues registered by the most recent playClimax call. */
+  get climaxShots(): number {
+    return this.climaxScheduledCount;
+  }
+
   clear(): void {
     this.pending.length = 0;
     this.engine.clear();
     this.burstCounter = 0;
+    this.climaxScheduledCount = 0;
   }
 
   update(dt: number, _time?: number): void {
@@ -155,7 +167,7 @@ export class FireworkDirector {
 
   private spawnAtNdc(
     ndcX: number, ndcY: number, kind: string | undefined, scale: number, palette: number | PaletteName | undefined,
-    opts: { direct?: boolean; distance?: number; delay?: number } = {},
+    opts: { direct?: boolean; distance?: number; delay?: number; travel?: number; countScale?: number } = {},
   ): void {
     const shell = this.normalizeKind(kind);
     const spec = SHELL_CATALOG[shell];
@@ -164,23 +176,24 @@ export class FireworkDirector {
     if (alternate.name === primary.name) alternate = primary;
     const target = this.targetFromNdc(ndcX, ndcY, opts.distance ?? randRange(74, 96));
     const safeScale = clamp(scale, 0.55, 1.7);
+    const safeCountScale = clamp(opts.countScale ?? 1, 0.3, 1.4);
     const run = (): void => {
       if (!this.engine.group.visible || this.emission <= 0) return;
       if (opts.direct) {
         this.engine.explode({
           x: target.x, y: Math.max(12, target.y), z: target.z,
-          spec, primary, alternate, scale: safeScale, countScale: 1,
+          spec, primary, alternate, scale: safeScale, countScale: safeCountScale,
         });
       } else {
         this.engine.launch({
           targetX: target.x, targetY: Math.max(14, target.y), targetZ: target.z,
           spec, primary, alternate,
-          countScale: 1,
+          countScale: safeCountScale,
           scale: safeScale,
           startX: target.x + randRange(-9, 9),
           startY: 1.1,
           startZ: target.z + randRange(26, 42),
-          travelTime: randRange(0.82, 1.7),
+          travelTime: opts.travel ?? randRange(0.82, 1.7),
           curl: randRange(2.5, 7),
         });
       }
@@ -206,15 +219,19 @@ export class FireworkDirector {
     kind?: FireworkKind | ShellType | string,
     scale = 1,
     palette?: number | PaletteName,
+    countScale = 1,
   ): void {
-    this.spawnAtNdc(ndcX, ndcY, kind, scale, palette, { direct: true });
+    this.spawnAtNdc(ndcX, ndcY, kind, scale, palette, { direct: true, countScale });
   }
 
   /** A bigger, slightly delayed halo used for intro implosion moments. */
-  implodeAtNdc(ndcX: number, ndcY: number, scale = 1): void {
+  implodeAtNdc(ndcX: number, ndcY: number, scale = 1, countScale = 1): void {
     const palette = pickOne(PALETTE_NAMES);
-    this.spawnAtNdc(ndcX, ndcY, 'doubleRing', scale, palette, { direct: true });
-    this.spawnAtNdc(ndcX + 0.08, ndcY + 0.07, 'peony', scale * 0.78, pickOne(PALETTE_NAMES), { direct: true });
+    this.spawnAtNdc(ndcX, ndcY, 'doubleRing', scale, palette, { direct: true, countScale });
+    this.spawnAtNdc(ndcX + 0.08, ndcY + 0.07, 'peony', scale * 0.78, pickOne(PALETTE_NAMES), {
+      direct: true,
+      countScale: countScale * 0.85,
+    });
   }
 
   /** Legacy volley: a timed bouquet arranged around an NDC anchor. */
@@ -231,6 +248,24 @@ export class FireworkDirector {
       const delay = i * randRange(0.09, 0.2) + randRange(0, 0.1);
       const distance = randRange(72, 100);
       this.spawnAtNdc(cx + dx, cy + dy, kind, scale * randRange(0.86, 1.14), pickOne(PALETTE_NAMES), { delay, distance });
+    }
+  }
+
+  /**
+   * Run an authored finale cue sheet. Instant cues ('burst') explode right at
+   * `at`, while shells lift off after their `at` delay and use a fixed travel
+   * time so the bloom lands on the choreographed beat.
+   */
+  playClimax(shots: readonly FinaleClimaxShot[]): void {
+    this.climaxScheduledCount = shots.length;
+    for (const shot of shots) {
+      this.spawnAtNdc(shot.x, shot.y, shot.kind, shot.scale, shot.palette, {
+        direct: shot.mode === 'burst',
+        distance: shot.distance,
+        delay: shot.at,
+        travel: shot.travel,
+        countScale: shot.countScale,
+      });
     }
   }
 

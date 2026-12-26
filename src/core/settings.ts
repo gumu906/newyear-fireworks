@@ -1,3 +1,5 @@
+import { DEFAULT_PHOTO_LOOK, normalizePhotoLook } from '../media/photoLook';
+
 export type PhotoTransition = 'random' | 'fade' | 'zoom' | 'dissolve';
 export type TriggerMode = 'ritual' | 'countdown';
 
@@ -14,6 +16,12 @@ export interface Settings {
   photoInterval: number;
   idlePhotoInterval: number;
   transition: PhotoTransition;
+  /** Overall opacity of the photo layer (0.15..1). */
+  photoOpacity: number;
+  /** Night-scene integration: feathered edges, translucency and light wrap (0..1). */
+  photoBlend: number;
+  /** Warm firework / lantern colour wash (0..1). */
+  photoWarmth: number;
   middleDuration: number;
   alignWithMusic: boolean;
   triggerMode: TriggerMode;
@@ -35,6 +43,9 @@ export const DEFAULT_SETTINGS: Settings = {
   photoInterval: 2.5,
   idlePhotoInterval: 4,
   transition: 'random',
+  photoOpacity: DEFAULT_PHOTO_LOOK.opacity,
+  photoBlend: DEFAULT_PHOTO_LOOK.blend,
+  photoWarmth: DEFAULT_PHOTO_LOOK.warmth,
   middleDuration: 60,
   alignWithMusic: false,
   triggerMode: 'ritual',
@@ -66,6 +77,11 @@ export function normalizeSettings(input: Partial<Settings> | null | undefined): 
   const triggerMode = ['ritual', 'countdown'].includes(String(s.triggerMode))
     ? (s.triggerMode as TriggerMode)
     : d.triggerMode;
+  const look = normalizePhotoLook({
+    opacity: s.photoOpacity,
+    blend: s.photoBlend,
+    warmth: s.photoWarmth,
+  });
   return {
     startYear: text(s.startYear, d.startYear, 8),
     targetYear: text(s.targetYear, d.targetYear, 8),
@@ -79,6 +95,9 @@ export function normalizeSettings(input: Partial<Settings> | null | undefined): 
     photoInterval: num(s.photoInterval, d.photoInterval, 1.5, 10),
     idlePhotoInterval: num(s.idlePhotoInterval, d.idlePhotoInterval, 2, 12),
     transition,
+    photoOpacity: look.opacity,
+    photoBlend: look.blend,
+    photoWarmth: look.warmth,
     middleDuration: Math.round(num(s.middleDuration, d.middleDuration, 10, 600)),
     alignWithMusic: bool(s.alignWithMusic, d.alignWithMusic),
     triggerMode,

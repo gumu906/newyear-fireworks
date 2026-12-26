@@ -75,7 +75,7 @@ export class StageRenderer {
       particleScale: 1,
       smokeScale: 1,
       bloomScale: 1,
-      bloomStrength: 1.05,
+      bloomStrength: 0.72,
       reflectionInterval: 1,
       reflectionScale: 0.5,
       renderScale: 1,

@@ -3,8 +3,8 @@ import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { RenderProfile } from './PerformanceGovernor';
+import { SoftBloomPass } from './SoftBloomPass';
 
 /**
  * HDR bloom-only chain. Fireworks, ribbons and lamps are the intended light
@@ -13,7 +13,7 @@ import type { RenderProfile } from './PerformanceGovernor';
 export class PostPipeline {
   readonly composer: EffectComposer;
   readonly renderPass: RenderPass;
-  readonly bloomPass: UnrealBloomPass;
+  readonly bloomPass: SoftBloomPass;
   readonly outputPass: OutputPass;
   private readonly renderer: WebGLRenderer;
   private pixelWidth = 1;
@@ -51,14 +51,11 @@ export class PostPipeline {
     this.renderPass.clearDepth = true;
     this.composer.addPass(this.renderPass);
 
-    this.bloomPass = new UnrealBloomPass(
+    this.bloomPass = new SoftBloomPass(
       new Vector2(this.pixelWidth, this.pixelHeight),
       this.bloomStrength,
-      0.62,
       0.38,
     );
-    this.bloomPass.threshold = 0.38;
-    this.bloomPass.radius = 0.62;
     this.composer.addPass(this.bloomPass);
 
     this.outputPass = new OutputPass();
@@ -68,7 +65,8 @@ export class PostPipeline {
 
   private applyBloomSize(): void {
     // EffectComposer.setSize() resets every pass to full resolution; shrink
-    // only the bloom mip chain so the composite output stays sharp.
+    // only the bloom work buffers. SoftBloomPass keeps both Gaussian levels
+    // at this same half-resolution work buffer.
     const w = Math.max(2, Math.floor(this.pixelWidth * this.bloomScale));
     const h = Math.max(2, Math.floor(this.pixelHeight * this.bloomScale));
     this.bloomPass.setSize(w, h);
@@ -100,10 +98,7 @@ export class PostPipeline {
   }
 
   getBloomResolution(): [number, number] {
-    return [
-      Math.max(2, Math.floor(this.pixelWidth * this.bloomScale)),
-      Math.max(2, Math.floor(this.pixelHeight * this.bloomScale)),
-    ];
+    return [this.bloomPass.resolution.x, this.bloomPass.resolution.y];
   }
 
   dispose(): void {

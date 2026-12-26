@@ -32,8 +32,12 @@ const browser = await chromium.launch({
   args: [
     '--enable-webgl',
     '--ignore-gpu-blocklist',
-    '--enable-unsafe-swiftshader',
-    '--use-angle=swiftshader',
+    // Use the machine's real GPU by default so bloom/photo compositing is
+    // checked the way visitors actually see it. Set SOFTWARE_GL=1 on a
+    // GPU-less runner to force SwiftShader as a fallback.
+    ...(process.env.SOFTWARE_GL === '1'
+      ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader']
+      : []),
     '--autoplay-policy=no-user-gesture-required',
     '--use-fake-device-for-media-stream',
     '--use-fake-ui-for-media-stream',
@@ -413,10 +417,44 @@ const steps = {
       banner: document.querySelector('#newyear-banner').classList.contains('is-visible'),
       bannerYear: document.querySelector('#banner-year')?.textContent,
       bellName: window.__newyear.music.customBellName,
+      climaxShots: window.__newyear.getDebugState().climaxShots,
+      climaxPending: window.__newyear.getDebugState().climaxPending,
+      burstsFired: window.__newyear.getDebugState().burstsFired,
     }));
     check('new year banner appears at final bell', celebrateUi.banner === true && celebrateUi.bannerYear === '2027', JSON.stringify(celebrateUi));
+    check('zero second cues the full-screen 51-shot climax', celebrateUi.climaxShots === 51 && celebrateUi.climaxPending > 0, JSON.stringify(celebrateUi));
     await sleep(700);
     await shot('14-finale-celebrate-banner');
+    // Do not fast-forward here: let the real show clock carry the rising
+    // shells through their ascent and verify that they actually detonate.
+    const climaxPeak = await waitDbg(
+      (x) => x.burstsFired >= celebrateUi.burstsFired + 14 && x.climaxPending <= celebrateUi.climaxPending - 14,
+      5500,
+    );
+    const climaxUi = await page.evaluate(() => {
+      const d = window.__newyear.getDebugState();
+      return { phase: d.phase, finaleTime: d.finaleTime, burstsFired: d.burstsFired, climaxPending: d.climaxPending, sparks: d.pyroStats.sparks, ribbons: d.pyroStats.ribbons };
+    });
+    check(
+      'climax waves burst in real time across the sky',
+      climaxUi.phase === 'finale-celebrate' && climaxUi.sparks > 1500 && climaxUi.burstsFired - celebrateUi.burstsFired >= 14 && climaxPeak.climaxPending <= celebrateUi.climaxPending - 14,
+      JSON.stringify(climaxUi),
+    );
+    await shot('14b-finale-climax-bloom');
+    // The six-second celebration must hold naturally, then scatter.
+    d = await waitDbg((x) => x.phase === 'finale-scatter' || x.mode === 'free', 7500);
+    const scatterUi = await page.evaluate(() => ({
+      phase: window.__newyear.getDebugState().phase,
+      finaleTime: window.__newyear.getDebugState().finaleTime,
+      banner: document.querySelector('#newyear-banner').classList.contains('is-visible'),
+      shimmer: window.__newyear.getDebugState().pyroStats.sparks,
+    }));
+    check(
+      'celebration holds then scatters with the banner cleared',
+      (d.phase === 'finale-scatter' || d.mode === 'free') && scatterUi.banner === false,
+      JSON.stringify(scatterUi),
+    );
+    await shot('14c-finale-scatter');
     // finish timeline
     await page.evaluate(() => window.__newyear.debugAdvance(12));
     d = await waitDbg((x) => !x.timelineActive, 6000);
@@ -449,6 +487,22 @@ const steps = {
       Math.abs(edBox.left) < 1 && Math.abs(edBox.right - 1600) < 1 && edBox.cardWidth > 300 && edBox.cardHeight > 500 && edBox.topLeft >= 0 && edBox.topRight <= 1600 && edBox.appScrollLeft === 0,
       JSON.stringify(edBox),
     );
+    let d = await dbg();
+    let lookUi = await page.evaluate(() => {
+      const card = document.querySelector('.editor-card');
+      return {
+        activePreset: document.querySelector('#editor-layer [data-look-preset].is-active')?.dataset.lookPreset ?? '',
+        pressed: [...document.querySelectorAll('#editor-layer [data-look-preset]')].map((b) => `${b.dataset.lookPreset}:${b.getAttribute('aria-pressed')}`),
+        cardScrollHeight: card?.scrollHeight ?? 0,
+        cardClientHeight: card?.clientHeight ?? 0,
+      };
+    });
+    check(
+      'default photo look is the integrated night blend',
+      Math.abs(d.photoBlend - 0.8) < 0.001 && Math.abs(d.photoWarmth - 0.65) < 0.001 && Math.abs(d.stagePhotoBlend - 0.8) < 0.001 && Math.abs(d.stagePhotoWarmth - 0.65) < 0.001 && lookUi.activePreset === 'integrated' && lookUi.pressed.join(',') === 'integrated:true,classic:false',
+      JSON.stringify({ photoBlend: d.photoBlend, photoWarmth: d.photoWarmth, ...lookUi }),
+    );
+    check('editor card shows every new control without scrolling at 1600×900', lookUi.cardScrollHeight <= lookUi.cardClientHeight + 1, JSON.stringify(lookUi));
     // choose second photo, adjust sliders
     await page.locator('#editor-layer [data-film-index="1"]').click();
     await sleep(250);
@@ -465,10 +519,61 @@ const steps = {
       stroke('opacity', 0.8);
     });
     await sleep(300);
-    let d = await dbg();
+    d = await dbg();
     const layout = d.currentLayout;
     check('editor sliders update layout', d.editorIndex === 1 && layout && Math.abs(layout.scale - 1.35) < 0.01 && Math.abs(layout.offsetX - 0.12) < 0.01 && Math.abs(layout.rotation - (8 * Math.PI) / 180) < 0.01, JSON.stringify(layout));
     check('editor opacity applies', Math.abs(d.userOpacity - 0.8) < 0.01, `userOpacity=${d.userOpacity}`);
+    // Night blend + warm colour sliders
+    await page.evaluate(() => {
+      const stroke = (key, value) => {
+        const el = document.querySelector(`#editor-layer [data-key="${key}"]`);
+        el.value = value;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      stroke('blend', 0.45);
+      stroke('warmth', 0.3);
+    });
+    await sleep(250);
+    d = await dbg();
+    const customUi = await page.evaluate(() => ({
+      activePreset: document.querySelector('#editor-layer [data-look-preset].is-active')?.dataset.lookPreset ?? '',
+      blendOut: document.querySelector('#editor-layer [data-out="blend"]')?.textContent,
+      warmthOut: document.querySelector('#editor-layer [data-out="warmth"]')?.textContent,
+    }));
+    check(
+      'blend + warmth sliders drive the shader and persist',
+      Math.abs(d.photoBlend - 0.45) < 0.001 && Math.abs(d.photoWarmth - 0.3) < 0.001 && Math.abs(d.stagePhotoBlend - 0.45) < 0.001 && Math.abs(d.stagePhotoWarmth - 0.3) < 0.001 && Math.abs(d.settings.photoBlend - 0.45) < 0.001 && customUi.blendOut === '45%' && customUi.warmthOut === '30%' && customUi.activePreset === '',
+      JSON.stringify({ photoBlend: d.photoBlend, photoWarmth: d.photoWarmth, ...customUi }),
+    );
+    await shot('17b-editor-custom-look');
+    // One-click classic frame preset, keeping the chosen opacity
+    await page.click('#editor-layer [data-look-preset="classic"]');
+    d = await waitDbg((x) => Math.abs(x.photoBlend) < 0.001 && Math.abs(x.photoWarmth) < 0.001 && Math.abs(x.stagePhotoBlend) < 0.001, 4000);
+    let presetUi = await page.evaluate(() => ({
+      activePreset: document.querySelector('#editor-layer [data-look-preset].is-active')?.dataset.lookPreset ?? '',
+      blendOut: document.querySelector('#editor-layer [data-out="blend"]')?.textContent,
+      warmthOut: document.querySelector('#editor-layer [data-out="warmth"]')?.textContent,
+    }));
+    check(
+      'classic preset restores the crisp frame while keeping opacity',
+      d.photoBlend === 0 && d.photoWarmth === 0 && Math.abs(d.userOpacity - 0.8) < 0.001 && presetUi.activePreset === 'classic' && presetUi.blendOut === '0%' && presetUi.warmthOut === '0%',
+      JSON.stringify({ userOpacity: d.userOpacity, ...presetUi }),
+    );
+    await shot('17c-editor-classic-look');
+    // One-click integrated night preset
+    await page.click('#editor-layer [data-look-preset="integrated"]');
+    d = await waitDbg((x) => Math.abs(x.photoBlend - 0.8) < 0.001 && Math.abs(x.photoWarmth - 0.65) < 0.001 && Math.abs(x.stagePhotoWarmth - 0.65) < 0.001, 4000);
+    presetUi = await page.evaluate(() => ({
+      activePreset: document.querySelector('#editor-layer [data-look-preset].is-active')?.dataset.lookPreset ?? '',
+      blendOut: document.querySelector('#editor-layer [data-out="blend"]')?.textContent,
+      warmthOut: document.querySelector('#editor-layer [data-out="warmth"]')?.textContent,
+    }));
+    check(
+      'integrated preset restores feathered night blending',
+      d.photoBlend === 0.8 && d.photoWarmth === 0.65 && Math.abs(d.userOpacity - 0.8) < 0.001 && presetUi.activePreset === 'integrated' && presetUi.blendOut === '80%' && presetUi.warmthOut === '65%',
+      JSON.stringify({ userOpacity: d.userOpacity, ...presetUi }),
+    );
+    await shot('17d-editor-integrated-look');
     // scene background + yaw
     await page.locator('#editor-layer [data-bg="scene"]').click();
     await page.evaluate(() => {
@@ -495,7 +600,10 @@ const steps = {
     await page.click('#editor-layer [data-reset-all]');
     await sleep(300);
     d = await dbg();
-    check('reset all photos restores default layout', d.currentLayout && Math.abs(d.currentLayout.scale - 1) < 0.001 && Math.abs(d.currentLayout.offsetX) < 0.001 && Math.abs(d.userOpacity - 1) < 0.001, JSON.stringify(d.currentLayout));
+    lookUi = await page.evaluate(() => ({
+      activePreset: document.querySelector('#editor-layer [data-look-preset].is-active')?.dataset.lookPreset ?? '',
+    }));
+    check('reset all photos restores default layout and night look', d.currentLayout && Math.abs(d.currentLayout.scale - 1) < 0.001 && Math.abs(d.currentLayout.offsetX) < 0.001 && Math.abs(d.userOpacity - 1) < 0.001 && Math.abs(d.photoBlend - 0.8) < 0.001 && Math.abs(d.photoWarmth - 0.65) < 0.001 && lookUi.activePreset === 'integrated', JSON.stringify({ layout: d.currentLayout, look: d.photoLook, ...lookUi }));
     await page.click('#editor-layer [data-done]');
     await waitDbg((x) => !x.editorActive && !x.editorOpen, 5000);
     check('editor closes cleanly', !(await dbg()).editorOpen);

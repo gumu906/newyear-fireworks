@@ -1,5 +1,7 @@
 import type { PhotoItem } from '../media/PhotoManager';
 import type { PhotoLayout } from '../media/PhotoStage';
+import { isClassicPhotoLook, isIntegratedPhotoLook } from '../media/photoLook';
+import type { PhotoLookPreset, PhotoLookState } from '../media/photoLook';
 import { icon } from './icons';
 
 export type EditorBackgroundMode = 'checker' | 'scene';
@@ -10,12 +12,14 @@ export interface LayoutEditorCallbacks {
   onLayoutChange(id: string, patch: Partial<PhotoLayout>): void;
   onResetPhoto(id: string): void;
   onResetAll(): void;
-  onOpacityChange(value: number): void;
+  onLookChange(patch: Partial<PhotoLookState>): void;
+  onLookPreset(preset: PhotoLookPreset): void;
   onYawChange(degrees: number): void;
   onBackgroundMode(mode: EditorBackgroundMode): void;
 }
 
 const LAYOUT_KEYS = ['scale', 'offsetX', 'offsetY', 'rotation'] as const;
+const LOOK_KEYS = ['opacity', 'blend', 'warmth'] as const;
 
 function escapeHtml(value: string): string {
   return value
@@ -43,6 +47,7 @@ export class LayoutEditor {
   private items: PhotoItem[] = [];
   private selectedIndex = -1;
   private selectedId = '';
+  private look: PhotoLookState = { opacity: 1, blend: 0.8, warmth: 0.65 };
 
   private readonly nameEl: HTMLElement;
   private readonly posEl: HTMLElement;
@@ -59,7 +64,7 @@ export class LayoutEditor {
         <div class="editor-heading">
           <span class="eyebrow">${icon('sliders', 13)} Layout studio</span>
           <h2>照片排版</h2>
-          <p class="editor-sub">逐张调整缩放、位置与角度，慢慢把回忆摆好。</p>
+          <p class="editor-sub">逐张调整缩放、位置与角度，再让照片融进夜色。</p>
         </div>
         <div class="editor-top-actions">
           <div class="segmented editor-bg-switch" role="group" aria-label="编辑背景预览">
@@ -109,9 +114,21 @@ export class LayoutEditor {
 
           <div class="editor-global">
             <div class="editor-global-title"><span>整体调整</span><small>统一作用于所有照片</small></div>
+            <div class="editor-look-presets" role="group" aria-label="照片融合风格">
+              <button type="button" class="editor-look-preset" data-look-preset="integrated" aria-pressed="false">${icon('sparkles', 13)} 夜景融合</button>
+              <button type="button" class="editor-look-preset" data-look-preset="classic" aria-pressed="false">${icon('image', 13)} 经典画框</button>
+            </div>
             <label class="editor-slider">
               <span class="editor-slider-head"><span>照片整体透明度</span><output data-out="opacity">100%</output></span>
               <input type="range" data-key="opacity" min="0.15" max="1" step="0.01" aria-label="照片整体透明度" />
+            </label>
+            <label class="editor-slider">
+              <span class="editor-slider-head"><span>夜景融合 <small>边缘柔化</small></span><output data-out="blend">80%</output></span>
+              <input type="range" data-key="blend" min="0" max="1" step="0.01" aria-label="夜景融合强度" />
+            </label>
+            <label class="editor-slider">
+              <span class="editor-slider-head"><span>暖光染色 <small>烟火氛围</small></span><output data-out="warmth">65%</output></span>
+              <input type="range" data-key="warmth" min="0" max="1" step="0.01" aria-label="暖光染色强度" />
             </label>
             <label class="editor-slider">
               <span class="editor-slider-head"><span>场景视角 <small>（场景预览底有效）</small></span><output data-out="yaw">0°</output></span>
@@ -119,7 +136,7 @@ export class LayoutEditor {
             </label>
           </div>
 
-          <p class="editor-note">${icon('info', 13)} 调整只改变展示效果，不会覆盖原始照片。高对比编辑底更容易看清圆角边缘与透明区域。</p>
+          <p class="editor-note">${icon('info', 13)} 调整只改变展示效果，不会覆盖原始照片。融合与暖光适合夜景；想保留清晰圆角画框可切换“经典画框”。</p>
           <p class="editor-touch" data-touch-hint hidden>提示：竖屏或键盘 ← → 也能切换照片。</p>
         </aside>
       </div>
@@ -157,6 +174,12 @@ export class LayoutEditor {
         this.callbacks.onResetAll();
         return;
       }
+      const presetBtn = target.closest<HTMLButtonElement>('[data-look-preset]');
+      if (presetBtn) {
+        const preset = presetBtn.dataset.lookPreset;
+        if (preset === 'integrated' || preset === 'classic') this.callbacks.onLookPreset(preset);
+        return;
+      }
       const film = target.closest<HTMLElement>('[data-film-index]');
       if (film) {
         const index = Number(film.dataset.filmIndex);
@@ -171,9 +194,11 @@ export class LayoutEditor {
       const value = Number(input.value);
       if (!Number.isFinite(value)) return;
       const out = root.querySelector<HTMLOutputElement>(`[data-out="${key}"]`);
-      if (key === 'opacity') {
+      if (key === 'opacity' || key === 'blend' || key === 'warmth') {
         if (out) out.textContent = readout(key, value);
-        this.callbacks.onOpacityChange(value);
+        this.look = { ...this.look, [key]: value };
+        this.syncPresetState();
+        this.callbacks.onLookChange({ [key]: value });
         return;
       }
       if (key === 'yaw') {
@@ -199,7 +224,7 @@ export class LayoutEditor {
     items: PhotoItem[],
     selectedIndex: number,
     layout: PhotoLayout,
-    opacity: number,
+    look: PhotoLookState,
     yawDegrees: number,
     background: EditorBackgroundMode,
   ): void {
@@ -207,7 +232,7 @@ export class LayoutEditor {
     this.root.classList.remove('hidden');
     this.root.classList.add('is-open');
     this.root.setAttribute('aria-hidden', 'false');
-    this.setSelection(items, selectedIndex, layout, opacity, yawDegrees);
+    this.setSelection(items, selectedIndex, layout, look, yawDegrees);
     this.setBackgroundMode(background);
   }
 
@@ -222,35 +247,52 @@ export class LayoutEditor {
     items: PhotoItem[],
     selectedIndex: number,
     layout: PhotoLayout,
-    opacity: number,
+    look: PhotoLookState,
     yawDegrees: number,
   ): void {
     this.items = items;
     this.selectedIndex = selectedIndex;
     const item = items[selectedIndex];
     this.selectedId = item?.id ?? '';
-    this.sync(layout, opacity, yawDegrees);
+    this.sync(layout, look, yawDegrees);
     this.renderFilm();
     this.renderSelected();
     this.touchHintEl.hidden = items.length <= 1;
   }
 
   /** Update slider positions/outputs without rebuilding the filmstrip. */
-  sync(layout: PhotoLayout, opacity: number, yawDegrees: number): void {
+  sync(layout: PhotoLayout, look: PhotoLookState, yawDegrees: number): void {
+    this.look = { ...look };
     const values: Record<string, number> = {
       scale: layout.scale,
       offsetX: layout.offsetX,
       offsetY: layout.offsetY,
       rotation: (layout.rotation * 180) / Math.PI,
-      opacity,
+      opacity: look.opacity,
+      blend: look.blend,
+      warmth: look.warmth,
       yaw: yawDegrees,
     };
-    for (const key of [...LAYOUT_KEYS, 'opacity', 'yaw'] as const) {
+    for (const key of [...LAYOUT_KEYS, ...LOOK_KEYS, 'yaw'] as const) {
       const input = this.root.querySelector<HTMLInputElement>(`[data-key="${key}"]`);
       const out = this.root.querySelector<HTMLOutputElement>(`[data-out="${key}"]`);
       if (input) input.value = String(values[key]);
       if (out) out.textContent = readout(key, values[key]);
     }
+    this.syncPresetState();
+  }
+
+  private syncPresetState(): void {
+    const active: PhotoLookPreset | null = isClassicPhotoLook(this.look)
+      ? 'classic'
+      : isIntegratedPhotoLook(this.look)
+        ? 'integrated'
+        : null;
+    this.root.querySelectorAll<HTMLButtonElement>('[data-look-preset]').forEach((button) => {
+      const on = button.dataset.lookPreset === active;
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
   }
 
   setBackgroundMode(mode: EditorBackgroundMode): void {

@@ -12,11 +12,12 @@ export const TIMELINE = {
   GATHER_DURATION: 2.3,
   MORPH_START: 3.15,
   MORPH_DURATION: 4.05,
-  CELEBRATE_HOLD: 3.2,
-  FINALE_SCATTER: 1.2,
+  /** Full midnight-to-afterglow choreography (15 instant blooms + 36 shells). */
+  CELEBRATE_HOLD: 6.0,
+  FINALE_SCATTER: 1.4,
   /** Time from the start of the dim-out until the final bell / new year instant. */
   FINALE_FROM_DUCK_TO_FINAL_BELL: 2.2 + 7.2,
-  FINALE_TOTAL: 2.2 + 7.2 + 3.2 + 1.2,
+  FINALE_TOTAL: 2.2 + 7.2 + 6.0 + 1.4,
   COUNTDOWN_VISIBLE_SECONDS: 10,
 } as const;
 
